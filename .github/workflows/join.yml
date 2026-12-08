@@ -1,0 +1,49 @@
+# Joins the already rendered parts of a finished (or half-failed) parallel run. No re-render.
+name: Join parts
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Leave EMPTY: the latest render run is found automatically"
+        required: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  join:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Find the latest render run
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          if [ -z "$RUN_ID" ]; then RUN_ID=$(gh run list --workflow "Render video (parallel)" --limit 1 --json databaseId --jq '.[0].databaseId'); fi
+          echo "Using run $RUN_ID"
+          echo "id=$RUN_ID" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ steps.find.outputs.id }}
+          github-token: ${{ github.token }}
+          pattern: part-*
+          path: parts
+      - name: Join and add voice if a voice file exists
+        run: |
+          set -x
+          ls -R parts
+          ls parts/*/part*.mp4 | sort -V | sed "s#^#file '$PWD/#; s#\$#'#" > list.txt
+          cat list.txt
+          ffmpeg -y -f concat -safe 0 -i list.txt -c copy joined.mp4
+          VO=$(ls voiceover.* 2>/dev/null | head -n 1)
+          if [ -z "$VO" ]; then ZIPFILE=$(ls *.zip 2>/dev/null | head -n 1); if [ -n "$ZIPFILE" ]; then unzip -q "$ZIPFILE" || true; VO=$(ls */voiceover.* 2>/dev/null | head -n 1); fi; fi
+          if [ -n "$VO" ]; then echo "Adding voice: $VO"; ffmpeg -y -i joined.mp4 -i "$VO" -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k -af apad -shortest final.mp4; else echo "No voice file: silent video"; cp joined.mp4 final.mp4; fi
+          ls -la final.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: final-video
+          path: final.mp4
