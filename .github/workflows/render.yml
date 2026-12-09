@@ -13,7 +13,7 @@ env:
   ZIP: pen-story-video.zip          # name of the uploaded zip
   DIR: pen-story-video              # folder inside the zip
   COMP: PenStory           # composition id
-  FRAMES: "1600"            # total frames (seconds x 30)
+  FRAMES: "1584"            # total frames (seconds x 30)
   AUDIO: public/audio.wav   # final mixed audio inside the project (leave empty for none)
 jobs:
   render:
@@ -55,6 +55,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Unpack project (finds the zip by itself)
         run: |
           ZIPFILE=$(ls *.zip 2>/dev/null | head -n 1)
